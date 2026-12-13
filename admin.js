@@ -7,7 +7,6 @@ import {
   onAuthStateChanged,
   collection,
   addDoc,
-  getDocs,
   doc,
   getDoc,
   updateDoc,
@@ -16,585 +15,399 @@ import {
   serverTimestamp
 } from "./firebase.js";
 
-
-// CLOUDINARY SETTINGS
+// Cloudinary settings
 const CLOUD_NAME = "muorhog2";
 const UPLOAD_PRESET = "Friend Shoe";
 
-
-// HTML ELEMENTS
+// HTML elements
 const loginSection = document.getElementById("login-section");
 const dashboardSection = document.getElementById("dashboard-section");
-
 const loginForm = document.getElementById("login-form");
 const emailInput = document.getElementById("email");
 const passwordInput = document.getElementById("password");
 const loginError = document.getElementById("login-error");
-
 const logoutBtn = document.getElementById("logout-btn");
 
 const productForm = document.getElementById("product-form");
 const productIdInput = document.getElementById("product-id");
-const productName = document.getElementById("product-name");
-const productCategory = document.getElementById("product-category");
-const productPrice = document.getElementById("product-price");
-
-const productImages = document.getElementById("product-images");
+const productNameInput = document.getElementById("product-name");
+const productCategoryInput = document.getElementById("product-category");
+const productPriceInput = document.getElementById("product-price");
+const productImagesInput = document.getElementById("product-images");
 const imagePreview = document.getElementById("image-preview");
-
 const saveBtn = document.getElementById("save-btn");
 const cancelEditBtn = document.getElementById("cancel-edit");
-
 const productMessage = document.getElementById("product-message");
 const productList = document.getElementById("admin-product-list");
 const totalProducts = document.getElementById("total-products");
-
 const formHeading = document.getElementById("form-heading");
 
+// Stop early if HTML and JS do not match
+const requiredElements = {
+  loginSection,
+  dashboardSection,
+  loginForm,
+  emailInput,
+  passwordInput,
+  loginError,
+  logoutBtn,
+  productForm,
+  productIdInput,
+  productNameInput,
+  productCategoryInput,
+  productPriceInput,
+  productImagesInput,
+  imagePreview,
+  saveBtn,
+  cancelEditBtn,
+  productMessage,
+  productList,
+  totalProducts,
+  formHeading
+};
 
-// VARIABLES
-let currentImages = [];
+const missingElements = Object.entries(requiredElements)
+  .filter(([, element]) => !element)
+  .map(([name]) => name);
+
+if (missingElements.length) {
+  document.body.innerHTML =
+    "<h2 style='padding:20px;color:#b00020'>Admin page setup error. Missing HTML elements: " +
+    missingElements.join(", ") +
+    ". Please check that admin.html and admin.js are the matching versions.</h2>";
+  throw new Error("Missing HTML elements: " + missingElements.join(", "));
+}
+
+let currentProducts = [];
+let existingImages = [];
 let unsubscribeProducts = null;
 
+// Show a message
+function showProductMessage(message, type = "") {
+  productMessage.textContent = message;
+  productMessage.className = "message " + type;
+}
 
-// AUTHENTICATION
-onAuthStateChanged(auth, async (user) => {
+// Show image previews
+function renderImagePreview() {
+  imagePreview.replaceChildren();
 
-  if (user) {
+  const urls = [
+    ...existingImages,
+    ...Array.from(productImagesInput.files || []).map(file =>
+      URL.createObjectURL(file)
+    )
+  ];
 
-    try {
-      const adminRef = doc(db, "admins", user.uid);
-      const adminSnapshot = await getDoc(adminRef);
+  urls.forEach(url => {
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "Product photo preview";
+    imagePreview.appendChild(img);
+  });
+}
 
-      if (adminSnapshot.exists()) {
+productImagesInput.addEventListener("change", () => {
+  const selectedFiles = Array.from(productImagesInput.files || []);
 
-        loginSection.hidden = true;
-        dashboardSection.hidden = false;
-
-        loadProducts();
-
-      } else {
-
-        await signOut(auth);
-
-        loginError.textContent =
-          "You are not authorized as an admin.";
-
-      }
-
-    } catch (error) {
-
-      console.error(error);
-
-      loginError.textContent =
-        "Admin verification failed: " + error.message;
-
-    }
-
-  } else {
-
-    loginSection.hidden = false;
-    dashboardSection.hidden = true;
-
-    if (unsubscribeProducts) {
-      unsubscribeProducts();
-      unsubscribeProducts = null;
-    }
-
+  if (selectedFiles.length + existingImages.length > 5) {
+    showProductMessage("Maximum 5 photos allowed per product.", "error");
+    productImagesInput.value = "";
   }
 
+  renderImagePreview();
 });
 
+// Upload one image to Cloudinary
+async function uploadImage(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("upload_preset", UPLOAD_PRESET);
+  formData.append("folder", "friend-shoes-products");
 
-// LOGIN
-loginForm.addEventListener("submit", async (e) => {
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
+    {
+      method: "POST",
+      body: formData
+    }
+  );
 
-  e.preventDefault();
+  const result = await response.json();
 
+  if (!response.ok || !result.secure_url) {
+    throw new Error(result.error?.message || "Image upload failed.");
+  }
+
+  return result.secure_url;
+}
+
+// Reset the product form
+function resetProductForm() {
+  productForm.reset();
+  productIdInput.value = "";
+  existingImages = [];
+  productImagesInput.value = "";
+  imagePreview.replaceChildren();
+
+  formHeading.textContent = "Add New Product";
+  saveBtn.textContent = "Save Product";
+  cancelEditBtn.classList.add("hidden");
+  showProductMessage("");
+}
+
+// Display products
+function renderProducts() {
+  productList.replaceChildren();
+  totalProducts.textContent = currentProducts.length;
+
+  if (currentProducts.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.textContent = "No products added yet.";
+    row.appendChild(cell);
+    productList.appendChild(row);
+    return;
+  }
+
+  currentProducts.forEach(product => {
+    const row = document.createElement("tr");
+
+    const photoCell = document.createElement("td");
+    const photo = document.createElement("img");
+    const images = Array.isArray(product.images)
+      ? product.images
+      : (product.image ? [product.image] : []);
+
+    photo.src = images[0] || "";
+    photo.alt = product.name || "Product";
+    photo.className = "product-thumb";
+    photoCell.appendChild(photo);
+
+    const nameCell = document.createElement("td");
+    nameCell.textContent = product.name || "";
+
+    const categoryCell = document.createElement("td");
+    categoryCell.textContent = product.category || "";
+
+    const priceCell = document.createElement("td");
+    priceCell.textContent = "₹" + (product.price ?? "");
+
+    const actionsCell = document.createElement("td");
+    const actions = document.createElement("div");
+    actions.className = "action-buttons";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn secondary";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => editProduct(product));
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "btn danger";
+    deleteBtn.textContent = "Delete";
+    deleteBtn.addEventListener("click", () => removeProduct(product.id));
+
+    actions.append(editBtn, deleteBtn);
+    actionsCell.appendChild(actions);
+
+    row.append(photoCell, nameCell, categoryCell, priceCell, actionsCell);
+    productList.appendChild(row);
+  });
+}
+
+// Edit a product
+function editProduct(product) {
+  productIdInput.value = product.id;
+  productNameInput.value = product.name || "";
+  productCategoryInput.value = product.category || "";
+  productPriceInput.value = product.price ?? "";
+
+  existingImages = Array.isArray(product.images)
+    ? [...product.images]
+    : (product.image ? [product.image] : []);
+
+  productImagesInput.value = "";
+  renderImagePreview();
+
+  formHeading.textContent = "Edit Product";
+  saveBtn.textContent = "Update Product";
+  cancelEditBtn.classList.remove("hidden");
+  showProductMessage("You can select extra photos or keep the existing ones.", "");
+
+  productForm.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// Delete a product
+async function removeProduct(productId) {
+  const confirmed = confirm("Are you sure you want to delete this product?");
+  if (!confirmed) return;
+
+  try {
+    await deleteDoc(doc(db, "products", productId));
+    showProductMessage("Product deleted successfully.", "success");
+  } catch (error) {
+    console.error(error);
+    showProductMessage("Delete failed: " + error.message, "error");
+  }
+}
+
+// Save or update product
+productForm.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const isEditing = Boolean(productIdInput.value);
+  const selectedFiles = Array.from(productImagesInput.files || []);
+
+  if (selectedFiles.length + existingImages.length > 5) {
+    showProductMessage("Maximum 5 photos allowed per product.", "error");
+    return;
+  }
+
+  if (!isEditing && selectedFiles.length === 0) {
+    showProductMessage("Please select at least one product photo.", "error");
+    return;
+  }
+
+  if (isEditing && existingImages.length + selectedFiles.length === 0) {
+    showProductMessage("Please keep or select at least one photo.", "error");
+    return;
+  }
+
+  const name = productNameInput.value.trim();
+  const category = productCategoryInput.value;
+  const price = Number(productPriceInput.value);
+
+  if (!name || !category || !Number.isFinite(price) || price <= 0) {
+    showProductMessage("Please enter valid product details.", "error");
+    return;
+  }
+
+  saveBtn.disabled = true;
+  saveBtn.textContent = "Please wait...";
+  showProductMessage("Saving product and uploading photos...");
+
+  try {
+    const uploadedImages = [];
+
+    for (const file of selectedFiles) {
+      const imageUrl = await uploadImage(file);
+      uploadedImages.push(imageUrl);
+    }
+
+    const allImages = [...existingImages, ...uploadedImages];
+
+    const productData = {
+      name,
+      category,
+      price,
+      images: allImages,
+      image: allImages[0],
+      updatedAt: serverTimestamp()
+    };
+
+    if (isEditing) {
+      await updateDoc(doc(db, "products", productIdInput.value), productData);
+    } else {
+      productData.createdAt = serverTimestamp();
+      await addDoc(collection(db, "products"), productData);
+    }
+
+    resetProductForm();
+    showProductMessage(
+      isEditing ? "Product updated successfully!" : "Product added successfully!",
+      "success"
+    );
+  } catch (error) {
+    console.error(error);
+    showProductMessage("Error: " + error.message, "error");
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = productIdInput.value ? "Update Product" : "Save Product";
+  }
+});
+
+// Cancel editing
+cancelEditBtn.addEventListener("click", resetProductForm);
+
+// Admin login
+loginForm.addEventListener("submit", async event => {
+  event.preventDefault();
   loginError.textContent = "Logging in...";
 
   try {
-
     await signInWithEmailAndPassword(
       auth,
       emailInput.value.trim(),
       passwordInput.value
     );
-
     loginError.textContent = "";
-
   } catch (error) {
-
-    loginError.textContent = error.message;
-
-  }
-
-});
-
-
-// LOGOUT
-logoutBtn.addEventListener("click", async () => {
-
-  try {
-
-    await signOut(auth);
-
-    productForm.reset();
-    resetForm();
-
-  } catch (error) {
-
-    alert(error.message);
-
-  }
-
-});
-
-
-// IMAGE PREVIEW
-function showPreviews() {
-
-  imagePreview.innerHTML = "";
-
-  const files = Array.from(productImages.files || []);
-
-  currentImages.forEach((url) => {
-
-    const img = document.createElement("img");
-
-    img.src = url;
-    img.alt = "Product image";
-
-    imagePreview.appendChild(img);
-
-  });
-
-  files.forEach((file) => {
-
-    const img = document.createElement("img");
-
-    img.src = URL.createObjectURL(file);
-    img.alt = "Selected image";
-
-    imagePreview.appendChild(img);
-
-  });
-
-}
-
-
-// IMAGE INPUT CHANGE
-productImages.addEventListener("change", () => {
-
-  const files = Array.from(productImages.files || []);
-
-  if (currentImages.length + files.length > 5) {
-
-    alert("You can upload maximum 5 images per product.");
-
-    productImages.value = "";
-    showPreviews();
-
-    return;
-
-  }
-
-  showPreviews();
-
-});
-
-
-// UPLOAD IMAGES TO CLOUDINARY
-async function uploadImages(files) {
-
-  const uploadedURLs = [];
-
-  for (const file of files) {
-
-    if (!file.type.startsWith("image/")) {
-      throw new Error("Please select image files only.");
-    }
-
-    const formData = new FormData();
-
-    formData.append("file", file);
-    formData.append("upload_preset", UPLOAD_PRESET);
-
-    const response = await fetch(
-      `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
-      {
-        method: "POST",
-        body: formData
-      }
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-
-      throw new Error(
-        result.error?.message || "Image upload failed."
-      );
-
-    }
-
-    uploadedURLs.push(result.secure_url);
-
-  }
-
-  return uploadedURLs;
-
-}
-
-
-// ADD / UPDATE PRODUCT
-productForm.addEventListener("submit", async (e) => {
-
-  e.preventDefault();
-
-  const name = productName.value.trim();
-  const category = productCategory.value;
-  const price = Number(productPrice.value);
-
-  const files = Array.from(productImages.files || []);
-  const productId = productIdInput.value;
-
-  if (!name || !category || price <= 0) {
-
-    productMessage.textContent =
-      "Please fill all product details.";
-
-    return;
-
-  }
-
-  if (currentImages.length + files.length > 5) {
-
-    productMessage.textContent =
-      "Maximum 5 images are allowed.";
-
-    return;
-
-  }
-
-  if (!productId && files.length === 0) {
-
-    productMessage.textContent =
-      "Please select at least one product image.";
-
-    return;
-
-  }
-
-  saveBtn.disabled = true;
-  saveBtn.textContent = "Please wait...";
-
-  productMessage.textContent = "Saving product...";
-
-  try {
-
-    const newImages = await uploadImages(files);
-
-    const allImages = [
-      ...currentImages,
-      ...newImages
-    ];
-
-    const productData = {
-
-      name: name,
-      category: category,
-      price: price,
-      images: allImages,
-      image: allImages[0],
-      updatedAt: serverTimestamp()
-
-    };
-
-    if (productId) {
-
-      await updateDoc(
-        doc(db, "products", productId),
-        productData
-      );
-
-      productMessage.textContent =
-        "Product updated successfully!";
-
-    } else {
-
-      productData.createdAt = serverTimestamp();
-
-      await addDoc(
-        collection(db, "products"),
-        productData
-      );
-
-      productMessage.textContent =
-        "Product added successfully!";
-
-    }
-
-    productForm.reset();
-    resetForm();
-
-  } catch (error) {
-
     console.error(error);
-
-    productMessage.textContent =
-      "Error: " + error.message;
-
-  } finally {
-
-    saveBtn.disabled = false;
-
-    saveBtn.textContent = productIdInput.value
-      ? "Update Product"
-      : "Add Product";
-
+    loginError.textContent = "Login failed: " + error.message;
   }
-
 });
 
+// Logout
+logoutBtn.addEventListener("click", async () => {
+  try {
+    await signOut(auth);
+  } catch (error) {
+    console.error(error);
+    alert("Logout failed: " + error.message);
+  }
+});
 
-// LOAD PRODUCTS
-function loadProducts() {
-
+// Check whether the logged-in user is an admin
+onAuthStateChanged(auth, async user => {
   if (unsubscribeProducts) {
     unsubscribeProducts();
+    unsubscribeProducts = null;
   }
 
-  unsubscribeProducts = onSnapshot(
-    collection(db, "products"),
+  loginSection.classList.remove("hidden");
+  dashboardSection.classList.add("hidden");
+  logoutBtn.classList.add("hidden");
 
-    (snapshot) => {
-
-      productList.innerHTML = "";
-
-      totalProducts.textContent = snapshot.size;
-
-      if (snapshot.empty) {
-
-        productList.innerHTML = `
-          <tr>
-            <td colspan="5">No products available.</td>
-          </tr>
-        `;
-
-        return;
-
-      }
-
-      snapshot.forEach((productDoc) => {
-
-        const product = productDoc.data();
-        const id = productDoc.id;
-
-        const firstImage =
-          product.images?.[0] || product.image || "";
-
-        const row = document.createElement("tr");
-
-        const imageCell = document.createElement("td");
-        const img = document.createElement("img");
-
-        img.src = firstImage;
-        img.alt = product.name || "Product";
-        img.style.width = "65px";
-        img.style.height = "65px";
-        img.style.objectFit = "cover";
-
-        imageCell.appendChild(img);
-
-        const nameCell = document.createElement("td");
-        nameCell.textContent = product.name || "";
-
-        const categoryCell = document.createElement("td");
-        categoryCell.textContent = product.category || "";
-
-        const priceCell = document.createElement("td");
-        priceCell.textContent = "₹" + product.price;
-
-        const actionCell = document.createElement("td");
-
-        const editBtn = document.createElement("button");
-        editBtn.textContent = "Edit";
-        editBtn.type = "button";
-        editBtn.dataset.action = "edit";
-        editBtn.dataset.id = id;
-
-        const deleteBtn = document.createElement("button");
-        deleteBtn.textContent = "Delete";
-        deleteBtn.type = "button";
-        deleteBtn.dataset.action = "delete";
-        deleteBtn.dataset.id = id;
-
-        actionCell.appendChild(editBtn);
-        actionCell.appendChild(deleteBtn);
-
-        row.appendChild(imageCell);
-        row.appendChild(nameCell);
-        row.appendChild(categoryCell);
-        row.appendChild(priceCell);
-        row.appendChild(actionCell);
-
-        productList.appendChild(row);
-
-      });
-
-    },
-
-    (error) => {
-
-      console.error(error);
-
-      productList.innerHTML = `
-        <tr>
-          <td colspan="5">Error loading products.</td>
-        </tr>
-      `;
-
-    }
-
-  );
-
-}
-
-
-// EDIT / DELETE BUTTONS
-productList.addEventListener("click", async (e) => {
-
-  const button = e.target.closest("button");
-
-  if (!button) return;
-
-  const id = button.dataset.id;
-  const action = button.dataset.action;
-
-  if (action === "edit") {
-
-    await editProduct(id);
-
-  }
-
-  if (action === "delete") {
-
-    await removeProduct(id);
-
-  }
-
-});
-
-
-// EDIT PRODUCT
-async function editProduct(id) {
+  if (!user) return;
 
   try {
+    const adminDocument = await getDoc(doc(db, "admins", user.uid));
 
-    const productRef = doc(db, "products", id);
-    const snapshot = await getDoc(productRef);
-
-    if (!snapshot.exists()) {
-
-      alert("Product not found.");
+    if (!adminDocument.exists()) {
+      loginError.textContent = "This account is not registered as an admin.";
+      await signOut(auth);
       return;
-
     }
 
-    const product = snapshot.data();
+    loginError.textContent = "";
+    loginSection.classList.add("hidden");
+    dashboardSection.classList.remove("hidden");
+    logoutBtn.classList.remove("hidden");
 
-    productIdInput.value = id;
+    unsubscribeProducts = onSnapshot(
+      collection(db, "products"),
+      snapshot => {
+        currentProducts = snapshot.docs.map(item => ({
+          id: item.id,
+          ...item.data()
+        }));
 
-    productName.value = product.name || "";
-    productCategory.value = product.category || "";
-    productPrice.value = product.price || "";
-
-    currentImages = product.images?.length
-      ? [...product.images]
-      : product.image
-        ? [product.image]
-        : [];
-
-    productImages.value = "";
-
-    showPreviews();
-
-    formHeading.textContent = "Edit Product";
-    saveBtn.textContent = "Update Product";
-
-    cancelEditBtn.hidden = false;
-
-    productMessage.textContent = "";
-
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth"
-    });
-
-  } catch (error) {
-
-    alert("Error: " + error.message);
-
-  }
-
-}
-
-
-// DELETE PRODUCT
-async function removeProduct(id) {
-
-  const confirmDelete = confirm(
-    "Are you sure you want to delete this product?"
-  );
-
-  if (!confirmDelete) return;
-
-  try {
-
-    await deleteDoc(
-      doc(db, "products", id)
+        renderProducts();
+      },
+      error => {
+        console.error(error);
+        productList.textContent = "Could not load products: " + error.message;
+      }
     );
-
-    alert("Product deleted successfully.");
-
   } catch (error) {
+    console.error(error);
+    loginError.textContent = "Admin check failed: " + error.message;
 
-    alert("Error: " + error.message);
-
+    if (auth.currentUser) {
+      await signOut(auth);
+    }
   }
-
-}
-
-
-// RESET FORM
-function resetForm() {
-
-  productIdInput.value = "";
-
-  currentImages = [];
-
-  productImages.value = "";
-
-  imagePreview.innerHTML = "";
-
-  formHeading.textContent = "Add New Product";
-
-  saveBtn.textContent = "Add Product";
-
-  cancelEditBtn.hidden = true;
-
-}
-
-
-// CANCEL EDIT
-cancelEditBtn.addEventListener("click", () => {
-
-  productForm.reset();
-
-  resetForm();
-
-  productMessage.textContent = "";
-
 });
-
