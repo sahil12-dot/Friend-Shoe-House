@@ -134,7 +134,7 @@ async function uploadImage(file) {
     const result = await response.json();
 
     if (!response.ok || !result.secure_url) {
-        throw new Error(result.error ? .message || "Image upload failed.");
+        throw new Error(result.error?.message || "Image upload failed.");
     }
 
     return result.secure_url;
@@ -190,7 +190,7 @@ function renderProducts() {
         categoryCell.textContent = product.category || "";
 
         const priceCell = document.createElement("td");
-        priceCell.textContent = "₹" + (product.price ? ? "");
+        priceCell.textContent = "₹" + (product.price ?? "");
 
         const actionsCell = document.createElement("td");
         const actions = document.createElement("div");
