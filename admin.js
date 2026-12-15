@@ -221,7 +221,7 @@ function editProduct(product) {
     productIdInput.value = product.id;
     productNameInput.value = product.name || "";
     productCategoryInput.value = product.category || "";
-    productPriceInput.value = product.price ? ? "";
+    productPriceInput.value = product.price ?? "";
 
     existingImages = Array.isArray(product.images) ?
         [...product.images] :
