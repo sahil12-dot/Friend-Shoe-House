@@ -1,108 +1,181 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Friend Shoes House | Admin Panel</title>
-  <link rel="stylesheet" href="admin.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel | Friend Shoes House</title>
+    <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-  <header class="topbar">
-    <div>
-      <h1>FRIEND SHOES HOUSE</h1>
-      <p>Admin Panel</p>
-    </div>
-    <button id="logout-btn" class="btn danger hidden" type="button">Logout</button>
-  </header>
 
-  <main class="container">
-    <section id="login-section" class="login-box">
-      <h2>Admin Login</h2>
-      <p class="muted">Login to manage your products.</p>
-      <form id="login-form">
-        <label for="email">Email</label>
-        <input id="email" type="email" placeholder="Admin email" required>
+    <header class="topbar">
+        <h2>Friend Shoes House - Admin</h2>
+        <button id="logout-btn" class="btn hidden" type="button">Logout</button>
+    </header>
 
-        <label for="password">Password</label>
-        <input id="password" type="password" placeholder="Password" required>
+    <main class="container">
 
-        <button class="btn primary full" type="submit">Login</button>
-        <p id="login-error" class="message error" aria-live="polite"></p>
-      </form>
-    </section>
+        <!-- Admin Login -->
+        <section id="login-section" class="panel">
+            <h2>Admin Login</h2>
 
-    <section id="dashboard-section" class="hidden">
-      <div class="dashboard-heading">
-        <div>
-          <h2>Dashboard</h2>
-          <p class="muted">Manage your shoe collection.</p>
-        </div>
-        <div class="stats">
-          <span>Total Products</span>
-          <strong id="total-products">0</strong>
-        </div>
-      </div>
+            <form id="login-form">
+                <label for="email">Email</label>
+                <input type="email" id="email" required>
 
-      <section class="panel">
-        <h2 id="form-heading">Add New Product</h2>
+                <label for="password">Password</label>
+                <input type="password" id="password" required>
 
-        <form id="product-form">
-          <input id="product-id" type="hidden">
+                <button type="submit" class="btn">Login</button>
 
-          <label for="product-name">Product Name</label>
-          <input id="product-name" type="text" placeholder="Example: Red Air Sneakers" required>
+                <p id="login-error" class="message"></p>
+            </form>
+        </section>
 
-          <label for="product-category">Category</label>
-          <select id="product-category" required>
-            <option value="">Select category</option>
-            <option value="Sneakers">Sneakers</option>
-            <option value="Sports">Sports</option>
-            <option value="Casual">Casual</option>
-            <option value="Men">Men</option>
-            <option value="Women">Women</option>
-            <option value="Kids">Kids</option>
-          </select>
+        <!-- Admin Dashboard -->
+        <section id="dashboard-section" class="hidden">
 
-          <label for="product-price">Price (₹)</label>
-          <input id="product-price" type="number" min="1" step="1" placeholder="Example: 1499" required>
+            <div class="panel">
+                <h2 id="form-heading">Add New Product</h2>
 
-          <label for="product-images">Product Photos</label>
-          <input id="product-images" type="file" accept="image/*" multiple>
-          <small class="muted">You can select multiple photos. Maximum 5 photos per product.</small>
+                <form id="product-form">
 
-          <div id="image-preview" class="image-preview"></div>
-          <p id="product-message" class="message" aria-live="polite"></p>
+                    <input type="hidden" id="product-id">
 
-          <div class="form-actions">
-            <button id="save-btn" class="btn primary" type="submit">Save Product</button>
-            <button id="cancel-edit" class="btn secondary hidden" type="button">Cancel Edit</button>
-          </div>
-        </form>
-      </section>
+                    <label for="product-name">Product Name</label>
+                    <input
+                        type="text"
+                        id="product-name"
+                        placeholder="Enter product name"
+                        required
+                    >
 
-      <section class="panel">
-        <h2>All Products</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Photo</th>
-                <th>Name</th>
-                <th>Category</th>
-                <th>Price</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="admin-product-list">
-              <tr><td colspan="5">Loading products...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </section>
-  </main>
+                    <label for="product-category">Category</label>
+                    <select id="product-category" required>
+                        <option value="">Select Category</option>
+                        <option value="Sneakers">Sneakers</option>
+                        <option value="Sports">Sports</option>
+                        <option value="Casual">Casual</option>
+                        <option value="Kids">Kids</option>
+                    </select>
 
-  <script type="module" src="admin.js"></script>
+                    <label for="product-price">Price (₹)</label>
+                    <input
+                        type="number"
+                        id="product-price"
+                        placeholder="Enter price"
+                        min="1"
+                        required
+                    >
+
+                    <!-- Product Description -->
+                    <label for="product-description">Product Description</label>
+                    <textarea
+                        id="product-description"
+                        placeholder="Enter product details..."
+                        rows="4"
+                    ></textarea>
+
+                    <!-- Available Shoe Sizes -->
+                    <label>Available UK Shoe Sizes</label>
+
+                    <div id="product-sizes" class="size-options">
+
+                        <label class="size-option">
+                            <input type="checkbox" name="product-size" value="6">
+                            UK 6
+                        </label>
+
+                        <label class="size-option">
+                            <input type="checkbox" name="product-size" value="7">
+                            UK 7
+                        </label>
+
+                        <label class="size-option">
+                            <input type="checkbox" name="product-size" value="8">
+                            UK 8
+                        </label>
+
+                        <label class="size-option">
+                            <input type="checkbox" name="product-size" value="9">
+                            UK 9
+                        </label>
+
+                        <label class="size-option">
+                            <input type="checkbox" name="product-size" value="10">
+                            UK 10
+                        </label>
+
+                        <label class="size-option">
+                            <input type="checkbox" name="product-size" value="11">
+                            UK 11
+                        </label>
+
+                    </div>
+
+                    <!-- Multiple Product Images -->
+                    <label for="product-images">Product Images (Maximum 5)</label>
+                    <input
+                        type="file"
+                        id="product-images"
+                        accept="image/*"
+                        multiple
+                    >
+
+                    <div id="image-preview" class="image-preview"></div>
+
+                    <button type="submit" id="save-btn" class="btn">
+                        Save Product
+                    </button>
+
+                    <button
+                        type="button"
+                        id="cancel-edit"
+                        class="btn hidden"
+                    >
+                        Cancel Edit
+                    </button>
+
+                    <p id="product-message" class="message"></p>
+
+                </form>
+            </div>
+
+            <!-- Product List -->
+            <div class="panel">
+                <h2>Manage Products</h2>
+
+                <p>
+                    Total Products:
+                    <strong id="total-products">0</strong>
+                </p>
+
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Image</th>
+                                <th>Product Name</th>
+                                <th>Category</th>
+                                <th>Price</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="admin-product-list">
+                            <tr>
+                                <td colspan="5">Loading products...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <script type="module" src="admin.js"></script>
+
 </body>
 </html>
